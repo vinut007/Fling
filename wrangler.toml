@@ -1,0 +1,54 @@
+# FLING — free file transfer (Transferly-style)
+# Deploy:  npm run build && npx wrangler deploy
+# Setup:   see README.md  (create D1 + R2 bucket + R2 API token first)
+
+name = "fling"
+main = "src/worker/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+# Static frontend is built to ./dist and served by the same Worker (single deploy)
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/signal/*"]
+
+# ---- Database (transfers, users, sessions, rate limits, rooms) ----
+[[d1_databases]]
+binding = "DB"
+database_name = "fling"
+database_id = "REPLACE_WITH_D1_ID"   # npx wrangler d1 create fling
+
+# ---- File storage (10 GB free, $0 egress) ----
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "fling-files"
+
+# ---- WebRTC signalling rooms (P2P Quick Transfer) ----
+[[durable_objects.bindings]]
+name = "SIGNAL"
+class_name = "SignalRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SignalRoom"]
+
+# ---- Hourly cleanup of expired transfers/rooms/sessions ----
+[triggers]
+crons = ["0 * * * *"]
+
+[vars]
+# Set to your real origin(s), comma separated, e.g. "https://fling.in,https://app.fling.in"
+ALLOWED_ORIGIN = ""
+# Hard cap for anonymous uploads (2 GB)
+MAX_UPLOAD_BYTES = "2147483648"
+# Global active-storage soft cap, keeps us inside the free 10 GB R2 tier
+MAX_ACTIVE_BYTES = "10240000000"
+
+# Secrets (set with: npx wrangler secret put NAME)
+#   R2_ACCOUNT_ID          - your Cloudflare account id (R2 endpoint host)
+#   R2_ACCESS_KEY_ID       - from an R2 API token (S3 API credentials)
+#   R2_SECRET_ACCESS_KEY   - from the same R2 API token
+#   SESSION_SECRET         - random 64-char string (openssl rand -hex 32)
+#   TURNSTILE_SECRET       - optional, only if you enable CAPTCHA

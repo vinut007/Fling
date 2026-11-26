@@ -1,0 +1,42 @@
+{
+  "name": "fling",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Free file transfer — upload, share a link, done. P2P quick transfer, password protect, auto-expiry. $0 hosting on Cloudflare.",
+  "scripts": {
+    "dev": "vite",
+    "dev:worker": "wrangler dev",
+    "build": "tsc -p tsconfig.app.json --noEmit && vite build",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.worker.json --noEmit",
+    "deploy": "npm run build && wrangler deploy",
+    "db:create": "wrangler d1 create fling",
+    "db:schema": "wrangler d1 execute fling --file=./schema.sql --remote",
+    "db:schema:local": "wrangler d1 execute fling --local --file=./schema.sql",
+    "r2:cors": "node scripts/set-r2-cors.mjs",
+    "smoke:signal": "node scripts/smoke-signal.mjs",
+    "smoke:upload": "node scripts/smoke-upload.mjs",
+    "smoke": "npm run smoke:upload && npm run smoke:signal",
+    "preview": "npm run build && wrangler dev"
+  },
+  "dependencies": {
+    "aws4fetch": "^1.0.20",
+    "hono": "^4.13.22",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261125.1",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "typescript": "^5.9.0",
+    "vite": "^8.3.8",
+    "wrangler": "^4.168.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261123.1": true
+  }
+}
