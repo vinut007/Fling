@@ -1,22 +1,22 @@
 # FLING — free file transfer (Transferly-style), $0 to run
 
-A production-ready clone of the transferly.in *idea*: drag-drop up to **2 GB**, get a shareable
+A production-ready clone of the transferly.in *idea*: drag-drop up to **500 MB**, get a shareable
 link, optional password, **7-day auto-expiry**, plus a **P2P Quick Transfer** mode with no size
 limit, accounts with a dashboard + download tracking, and guide/legal pages for SEO.
 
-Everything runs on **Cloudflare's free tier — no credit card anywhere**:
+Everything runs on **free tiers — no credit card anywhere**:
 
 | Layer | Service | Free allowance (verified Nov 2026) |
 |---|---|---|
 | Frontend + API | Workers / Pages static assets | static requests free & unlimited, 100k API requests/day |
-| File storage | **Cloudflare R2** | 10 GB-month storage, 1M writes + 10M reads/mo, **$0 egress forever** |
+| File storage | **Backblaze B2** (S3-compatible) | 10 GB storage, **$0 egress**, no credit card — Cloudflare R2 also works (needs a payment method on file) |
 | Metadata / users | D1 (SQLite) | 5 GB, 5M rows read + 100k written/day |
 | P2P signalling | Durable Objects (WebSocket hibernation) | 100k req/day, 13,000 GB-s/day |
 | Cleanup | Cron trigger (hourly) | free |
 | Domain | `yourname.workers.dev` | free (custom domain ≈ $10/yr if you want one) |
 
 **Why it's free at scale:** browsers upload/download *directly* with presigned S3 URLs, so file
-bytes never pass through the Worker (which is the only metered compute), and R2 charges nothing
+bytes never pass through the Worker (which is the only metered compute), and B2 charges nothing
 for egress — downloads are the expensive part of a file host, and they're $0 here.
 
 ---
@@ -46,36 +46,37 @@ Copy the printed `database_id` into `wrangler.toml` (replaces `REPLACE_WITH_D1_I
 npm run db:schema
 ```
 
-**B. Storage**
+**B. Storage (Backblaze B2 — free, no credit card)**
+
+Create a B2 account → a bucket named `fling-files` (public/private doesn't matter; CORS below is
+what grants browser access), then an **application key**: B2 → *App Keys* → *Add a New Application
+Key* → scoped to `fling-files` → copy the **key ID** and **application key**.
 
 ```bash
-npx wrangler r2 bucket create fling-files
-```
-
-Then create an **R2 API token** (S3 API credentials) so the Worker can mint presigned
-upload/download URLs:
-Cloudflare dashboard → R2 → *Manage R2 API Tokens* → *Create API token* → permissions:
-*Object Read & Write* on `fling-files` → copy the **Access Key ID**, **Secret Access Key** and
-your **Account ID**.
-
-```bash
-cp .dev.vars.example .dev.vars     # then paste those three values in
+cp .dev.vars.example .dev.vars     # paste the two key values in, plus:
+# S3_ENDPOINT=https://s3.<your-region>.backblazeb2.com   (shown in the B2 UI)
+# S3_REGION=<your-region>                                (e.g. us-west-004)
+# S3_BUCKET=fling-files
 # also generate a session secret:
 #   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-**C. Bucket CORS** (lets browsers PUT straight into R2):
+> Cloudflare R2 alternative: `npx wrangler r2 bucket create fling-files` + an R2 API token
+> (dashboard → R2 → *Manage R2 API Tokens* → *Object Read & Write*), then set `R2_ACCOUNT_ID`,
+> `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` instead of the `S3_*` names.
+
+**C. Bucket CORS** (lets browsers PUT/GET straight into the bucket):
 
 ```bash
-npm run r2:cors
+npm run b2:cors
 ```
 
-**D. Production secrets** (Workers never read `.dev.vars`):
+**D. Production secrets** (Workers never read `.dev.vars`; the non-secret endpoint/region/bucket
+live in `wrangler.toml` `[vars]`):
 
 ```bash
-npx wrangler secret put R2_ACCOUNT_ID
-npx wrangler secret put R2_ACCESS_KEY_ID
-npx wrangler secret put R2_SECRET_ACCESS_KEY
+npx wrangler secret put S3_ACCESS_KEY_ID
+npx wrangler secret put S3_SECRET_ACCESS_KEY
 npx wrangler secret put SESSION_SECRET
 ```
 
@@ -102,13 +103,13 @@ npm run smoke:signal  # P2P signalling: pairing, message relays, disconnect
 # hourly cleanup:  curl http://127.0.0.1:8787/cdn-cgi/local/scheduled
 ```
 
-> **No credentials? Use the built-in dev storage proxy.** When R2 credentials are missing, the
-> Worker serves `/api/dev/upload/*` and `/api/dev/download/*` from its own R2 binding, so the
-> entire app — upload, shareable link, password gate, downloads — works locally out of the box
+> **No credentials? Use the built-in dev storage proxy.** When storage credentials are missing, the
+> Worker serves `/api/dev/upload/*` and `/api/dev/download/*` from its own local `FILES` binding, so
+> the entire app — upload, shareable link, password gate, downloads — works locally out of the box
 > (the create response flags it with `dev: true`). Caveats: it's for `wrangler dev` only (a
-> production Worker caps request bodies around 100 MB, and you want real R2 in production), it
-> enforces the same owner-cookie and unlock checks as the normal routes, and adding real
-> credentials switches every URL back to presigned R2 automatically.
+> production Worker caps request bodies around 100 MB, and you want real bucket storage in
+> production), it enforces the same owner-cookie and unlock checks as the normal routes, and
+> adding real credentials switches every URL back to presigned storage URLs automatically.
 
 ## 4. Deploy
 
@@ -127,19 +128,20 @@ plus the canonical/SEO URLs in `index.html` and `src/app/lib/brand.ts`.
 
 | Where | What |
 |---|---|
-| `wrangler.toml` → `vars` | `ALLOWED_ORIGIN`, `MAX_UPLOAD_BYTES` (default 2 GB), `MAX_ACTIVE_BYTES` (default 10 GB = free-tier cap) |
+| `wrangler.toml` → `vars` | `ALLOWED_ORIGIN`, `MAX_UPLOAD_BYTES` (default 500 MB), `MAX_ACTIVE_BYTES` (default 8 GB = inside B2's free 10 GB) |
 | `src/app/lib/brand.ts` | Brand name, tagline, domain, contact email, limits shown in copy |
 | `schema.sql` | D1 schema (re-run with `npm run db:schema` after changes) |
 | Turnstile CAPTCHA (optional) | Create a Turnstile widget, then `npx wrangler secret put TURNSTILE_SECRET`. The Worker already verifies a `captcha` token on `POST /api/transfers` — wire the widget into the upload form (`dispatch()` would send `captcha` alongside `files`) before enabling the secret, otherwise uploads are rejected by design. |
-| Hourly cleanup | `[triggers] crons` in `wrangler.toml` — deletes expired transfers from R2 + D1 |
+| Hourly cleanup | `[triggers] crons` in `wrangler.toml` — deletes expired transfers from storage + D1 |
 
 ## 6. How the product works
 
 - **Cloud route** — `POST /api/transfers` registers metadata + returns presigned PUT URLs →
-  browser uploads straight to R2 → `POST /api/transfers/:id/complete` verifies sizes with
-  `head()` and activates the link → downloads 307-redirect to a presigned GET URL.
+  browser uploads straight to the bucket → `POST /api/transfers/:id/complete` verifies sizes
+  (1-byte ranged GET, falling back from a HEAD that some B2-fronted edges 403) and activates
+  the link → downloads 307-redirect to a presigned GET URL.
 - **Expiry** — every row carries `expires_at` (7 days anon / 15 signed-in); the hourly cron
-  deletes the R2 objects (deletes are free) and the row.
+  deletes the bucket objects (deletes are free) and the row.
 - **Passwords** — PBKDF2-SHA256 (310k iterations) runs *in the browser*; the server only
   stores `sha256(derivedKey)`. This keeps Worker CPU inside the free plan's 10 ms/request
   while a database leak still reveals nothing usable. Unlock sets an HMAC cookie.
@@ -164,7 +166,7 @@ plan (MVP, P2P, accounts/dashboard/tracking, SEO + legal) is implemented.
 
 | Limit | Value | If you outgrow it |
 |---|---|---|
-| Active storage | 10 GB-month (≈20 live 2 GB transfers) | soft-capped in code with a friendly 507; storage past free tier is $0.015/GB-month |
+| Active storage | 10 GB (soft-capped at 8 GB ≈ 16 live 500 MB transfers) | soft-capped in code with a friendly 507; storage past free tier is $0.006/GB-month |
 | API requests | 100k/day | presigning keeps a transfer to ~3 API calls |
 | D1 writes | 100k/day (rate-limit rows + metadata) | plenty for ~10k transfers/day |
 | P2P rooms | 100k WS messages/day | signalling is a few hundred bytes each |
@@ -173,7 +175,7 @@ plan (MVP, P2P, accounts/dashboard/tracking, SEO + legal) is implemented.
 ## 9. Repo layout
 
 ```
-├─ wrangler.toml          # bindings: assets, D1, R2, Durable Object, cron
+├─ wrangler.toml          # bindings: assets, D1, S3/B2 vars, Durable Object, cron
 ├─ schema.sql             # D1 schema
 ├─ scripts/set-r2-cors.mjs# one-time bucket CORS setup
 ├─ src/

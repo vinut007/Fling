@@ -1,9 +1,10 @@
-import { useRef, useState } from "react";
+﻿import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import Dropzone from "./Dropzone";
 import { dispatch, type UploadState } from "../lib/upload";
 import { bytes, expiryLabel, speed } from "../lib/format";
 import { errorMessage } from "../lib/api";
+import { BRAND } from "../lib/brand";
 
 type Step = "idle" | "uploading" | "done";
 
@@ -38,8 +39,8 @@ export default function DispatchPanel() {
         setError(`Maximum ${MAX_FILES} files per transfer.`);
         return prev;
       }
-      if (merged.reduce((n, f) => n + f.size, 0) > 2 * 1024 ** 3) {
-        setError("That's over the 2 GB limit for a single transfer.");
+      if (merged.reduce((n, f) => n + f.size, 0) > BRAND.maxBytes) {
+        setError(`That's over the ${bytes(BRAND.maxBytes)} limit for a single transfer.`);
         return prev;
       }
       return merged;
@@ -84,7 +85,7 @@ export default function DispatchPanel() {
     try {
       await navigator.clipboard.writeText(shareUrl);
     } catch {
-      /* clipboard blocked — the input is selectable */
+      /* clipboard blocked â€” the input is selectable */
     }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -113,7 +114,7 @@ export default function DispatchPanel() {
         <div className="linkbox">
           <input className="linkbox__input" readOnly value={shareUrl} onFocus={(e) => e.target.select()} />
           <button className="btn btn--accent" onClick={copy}>
-            {copied ? "Copied ✓" : "Copy link"}
+            {copied ? "Copied âœ“" : "Copy link"}
           </button>
         </div>
 
@@ -174,7 +175,7 @@ export default function DispatchPanel() {
         </div>
 
         <p className="dispatch__note mono">
-          Link works for anyone — no account needed to download.
+          Link works for anyone â€” no account needed to download.
         </p>
       </div>
     );
@@ -213,13 +214,13 @@ export default function DispatchPanel() {
           </span>
           <span className="mono muted">
             {bytes(progress.overallLoaded)} / {bytes(progress.overallTotal)}
-            {currentSpeed > 0 ? ` · ${speed(currentSpeed, 1000)}` : ""}
+            {currentSpeed > 0 ? ` Â· ${speed(currentSpeed, 1000)}` : ""}
           </span>
         </div>
 
         {progress.phase === "verifying" && (
           <p className="mono muted center" style={{ marginTop: "1.2rem" }}>
-            Checking every file landed intact…
+            Checking every file landed intactâ€¦
           </p>
         )}
       </div>
@@ -231,7 +232,7 @@ export default function DispatchPanel() {
     <div className="card dispatch">
       <div className="dispatch__head">
         <span className="kicker">New dispatch</span>
-        <span className="mono muted">MAX 2 GB · NO ACCOUNT</span>
+        <span className="mono muted">MAX {bytes(BRAND.maxBytes)} Â· NO ACCOUNT</span>
       </div>
 
       {error && <div className="alert">{error}</div>}
@@ -252,7 +253,7 @@ export default function DispatchPanel() {
                   aria-label={`Remove ${f.name}`}
                   onClick={() => setFiles((prev) => prev.filter((_, j) => j !== i))}
                 >
-                  ✕
+                  âœ•
                 </button>
               </li>
             ))}
@@ -272,7 +273,7 @@ export default function DispatchPanel() {
                   className="input"
                   value={message}
                   maxLength={500}
-                  placeholder="It's the final version — sorry for the size!"
+                  placeholder="It's the final version â€” sorry for the size!"
                   onChange={(e) => setMessage(e.target.value)}
                 />
               </label>
@@ -291,19 +292,20 @@ export default function DispatchPanel() {
 
           <div className="dispatch__foot">
             <div className="mono muted">
-              {files.length} file{files.length === 1 ? "" : "s"} · {bytes(total)}
+              {files.length} file{files.length === 1 ? "" : "s"} Â· {bytes(total)}
             </div>
             <button className="btn btn--accent" onClick={start} disabled={!total}>
-              Dispatch files ▸
+              Dispatch files â–¸
             </button>
           </div>
         </>
       )}
 
       <p className="dispatch__note mono">
-        Files go straight to encrypted storage · auto-deleted after 7 days · nothing is read or
+        Files go straight to encrypted storage Â· auto-deleted after 7 days Â· nothing is read or
         used for AI training
       </p>
     </div>
   );
 }
+

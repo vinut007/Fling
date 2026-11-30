@@ -1,6 +1,11 @@
 # FLING — free file transfer (Transferly-style)
 # Deploy:  npm run build && npx wrangler deploy
-# Setup:   see README.md  (create D1 + R2 bucket + R2 API token first)
+# Setup:   see README.md  (create D1 + Backblaze B2 bucket + S3 credentials)
+#
+# NOTE: this is the PRODUCTION config. File bytes live in an S3-compatible
+# bucket (Backblaze B2 — no credit card) addressed by the S3_* vars/secrets
+# below, so there is no R2 binding here. Local `wrangler dev` uses
+# wrangler.dev.toml, which adds a local-only FILES binding for the dev proxy.
 
 name = "fling"
 main = "src/worker/index.ts"
@@ -18,12 +23,7 @@ run_worker_first = ["/api/*", "/signal/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "fling"
-database_id = "REPLACE_WITH_D1_ID"   # npx wrangler d1 create fling
-
-# ---- File storage (10 GB free, $0 egress) ----
-[[r2_buckets]]
-binding = "FILES"
-bucket_name = "fling-files"
+database_id = "53e67deb-ad8b-41f9-8cd9-cd45c2c56880"   # created via `npx wrangler d1 create fling`
 
 # ---- WebRTC signalling rooms (P2P Quick Transfer) ----
 [[durable_objects.bindings]]
@@ -41,14 +41,19 @@ crons = ["0 * * * *"]
 [vars]
 # Set to your real origin(s), comma separated, e.g. "https://fling.in,https://app.fling.in"
 ALLOWED_ORIGIN = ""
-# Hard cap for anonymous uploads (2 GB)
-MAX_UPLOAD_BYTES = "2147483648"
-# Global active-storage soft cap, keeps us inside the free 10 GB R2 tier
-MAX_ACTIVE_BYTES = "10240000000"
+# Hard cap for anonymous uploads (500 MB — personal use)
+MAX_UPLOAD_BYTES = "524288000"
+# Global active-storage soft cap, stays inside Backblaze B2's free 10 GB
+MAX_ACTIVE_BYTES = "8589934592"
 
-# Secrets (set with: npx wrangler secret put NAME)
-#   R2_ACCOUNT_ID          - your Cloudflare account id (R2 endpoint host)
-#   R2_ACCESS_KEY_ID       - from an R2 API token (S3 API credentials)
-#   R2_SECRET_ACCESS_KEY   - from the same R2 API token
-#   SESSION_SECRET         - random 64-char string (openssl rand -hex 32)
-#   TURNSTILE_SECRET       - optional, only if you enable CAPTCHA
+# S3-compatible storage target.
+#   Non-secret endpoint info lives here as vars:
+#     Backblaze B2:  S3_ENDPOINT = "https://s3.us-east-005.backblazeb2.com"
+#                    S3_REGION    = "us-east-005"
+#                     S3_BUCKET    = "fling-files"
+#   Credentials are SECRETS — never committed. Set them once each:
+#     npx wrangler secret put S3_ACCESS_KEY_ID
+#     npx wrangler secret put S3_SECRET_ACCESS_KEY
+S3_ENDPOINT = "https://s3.us-east-005.backblazeb2.com"
+S3_REGION = "us-east-005"
+S3_BUCKET = "fling-files"

@@ -1,5 +1,7 @@
-import { useRef, useState } from "react";
+﻿import { useRef, useState } from "react";
 import type { DragEvent } from "react";
+import { bytes } from "../lib/format";
+import { BRAND } from "../lib/brand";
 
 interface Props {
   onFiles: (files: File[]) => void;
@@ -52,13 +54,13 @@ export default function Dropzone({ onFiles, disabled, label = "Drop files here",
         }}
       />
       <div className="drop__glyph" aria-hidden="true">
-        ▸
+        â–¸
       </div>
       <div className="drop__label">{label}</div>
       <div className="drop__sub">or click to browse</div>
       {!compact && (
         <div className="drop__meta">
-          <span className="tag">2 GB max</span>
+          <span className="tag">{bytes(BRAND.maxBytes)} max</span>
           <span className="tag">No account</span>
           <span className="tag">7-day link</span>
         </div>
@@ -66,3 +68,4 @@ export default function Dropzone({ onFiles, disabled, label = "Drop files here",
     </div>
   );
 }
+

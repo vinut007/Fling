@@ -9,17 +9,19 @@ import {
   baseUrl,
   clientIp,
   clearCookie,
+  deleteObject,
   fail,
   hmacHex,
   isSecure,
   json,
   objectKey,
+  probeObject,
   parseCookies,
   presign,
   randomHex,
   randomId,
   rateLimit,
-  r2Configured,
+  s3Configured,
   safeName,
   sessionSecret,
   setCookie,
@@ -131,7 +133,7 @@ export function registerTransferRoutes(app: Hono<{ Bindings: Env }>): void {
     // Without R2 credentials we fall back to the local-dev storage proxy
     // (`/api/dev/upload`), so the app is fully usable before any Cloudflare
     // setup. Production should always have real credentials — see README 2B.
-    const dev = !r2Configured(env);
+    const dev = !s3Configured(env);
 
     if (!(await rateLimit(env.DB, `create:${ip}`, 10, 3600))) {
       return fail(429, "Too many transfers from this network. Try again in an hour.", "rate_limited");
@@ -259,23 +261,42 @@ export function registerTransferRoutes(app: Hono<{ Bindings: Env }>): void {
     if (!(await isOwner(c.req.raw, env, row))) return fail(401, "Not your transfer.", "unauthorized");
 
     const files = parseFiles(row);
-    const missing: number[] = [];
+    const probes = [] as {
+      index: number;
+      expected: number;
+      size: number | null;
+      status?: number;
+      error?: string;
+      url?: string;
+      range?: string;
+      rangeSize?: number | null;
+    }[];
     for (const f of files) {
-      try {
-        const head = await env.FILES.head(f.key);
-        if (!head || head.size !== f.size) missing.push(f.index);
-      } catch {
-        missing.push(f.index);
-      }
+      const p = await probeObject(env, f.key);
+      probes.push({ index: f.index, expected: f.size, ...p });
     }
+    const missing = probes.filter((p) => p.size !== p.expected).map((p) => p.index);
     if (missing.length) {
-      return json({ error: "Some files did not finish uploading.", code: "incomplete", missing }, 409);
+      console.log("complete: verification failed", JSON.stringify({ id: row.id, missing, probes }));
+      return json(
+        { error: "Some files did not finish uploading.", code: "incomplete", missing, probes },
+        409,
+      );
     }
 
     if (row.active !== 1) {
       await env.DB.prepare(`UPDATE transfers SET active = 1 WHERE id = ?`).bind(row.id).run();
     }
-    return json({ ok: true, url: `/d/${row.id}` });
+    // Owner-only diagnostics: `?debug=1` returns the storage probes even on
+    // success (used to inspect HEAD/GET behaviour against the bucket).
+    let debug = false;
+    try {
+      const q = new URL(c.req.url).searchParams.get("debug");
+      debug = q === "1" || q === "true";
+    } catch {
+      /* no query */
+    }
+    return json({ ok: true, url: `/d/${row.id}`, ...(debug ? { probes } : {}) });
   });
 
   /* ---------------------------------------------------- public view ----- */
@@ -337,7 +358,7 @@ export function registerTransferRoutes(app: Hono<{ Bindings: Env }>): void {
     const file = files.find((f) => f.index === index);
     if (!file) return fail(404, "File not found.", "not_found");
 
-    const url = r2Configured(env)
+    const url = s3Configured(env)
       ? await presign(env, "GET", file.key, { downloadName: file.name, expiresIn: 3600 })
       : `${DEV_DOWNLOAD_PREFIX}${file.key}?name=${encodeURIComponent(file.name)}`;
 
@@ -366,7 +387,7 @@ export function registerTransferRoutes(app: Hono<{ Bindings: Env }>): void {
   // In production the URLs above are presigned and these routes refuse.
   app.put("/api/dev/upload/*", async (c) => {
     const env = c.env;
-    if (r2Configured(env)) {
+    if (s3Configured(env)) {
       return fail(400, "Dev storage proxy is disabled — real R2 credentials are set.", "bad_request");
     }
     const key = objectKeyFromUrl(c.req.url, DEV_UPLOAD_PREFIX);
@@ -388,7 +409,7 @@ export function registerTransferRoutes(app: Hono<{ Bindings: Env }>): void {
     if (body.byteLength > maxBytes) {
       return fail(413, "That file is over the upload limit.", "too_large");
     }
-
+    if (!env.FILES) return fail(503, "Local storage is unavailable.", "storage_unavailable");
     await env.FILES.put(key, body, {
       httpMetadata: { contentType: c.req.header("content-type") || undefined },
     });
@@ -397,7 +418,7 @@ export function registerTransferRoutes(app: Hono<{ Bindings: Env }>): void {
 
   app.get("/api/dev/download/*", async (c) => {
     const env = c.env;
-    if (r2Configured(env)) {
+    if (s3Configured(env)) {
       return fail(400, "Dev storage proxy is disabled — real R2 credentials are set.", "bad_request");
     }
     const key = objectKeyFromUrl(c.req.url, DEV_DOWNLOAD_PREFIX);
@@ -413,6 +434,7 @@ export function registerTransferRoutes(app: Hono<{ Bindings: Env }>): void {
       return fail(401, "This transfer is password protected.", "locked");
     }
 
+    if (!env.FILES) return fail(503, "Local storage is unavailable.", "storage_unavailable");
     const obj = await env.FILES.get(key);
     if (!obj) return fail(404, "File not found.", "not_found");
     const name = safeName(String(c.req.query("name") || "download")).replace(/["\\]/g, "_");
@@ -501,11 +523,7 @@ export async function deleteTransfer(env: Env, row: { id: string; files: string 
     /* ignore */
   }
   for (const f of files) {
-    try {
-      await env.FILES.delete(f.key);
-    } catch {
-      /* ignore individual failures */
-    }
+    await deleteObject(env, f.key);
   }
   await env.DB.prepare(`DELETE FROM transfers WHERE id = ?`).bind(row.id).run();
 }

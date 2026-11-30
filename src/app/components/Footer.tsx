@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+﻿import { Link } from "react-router-dom";
 import { BRAND } from "../lib/brand";
 
 export default function Footer() {
@@ -8,10 +8,10 @@ export default function Footer() {
         <div className="footer__grid">
           <div>
             <div className="brand" style={{ color: "var(--paper-hi)" }}>
-              <span className="brand__mark">F▸</span> Fling
+              <span className="brand__mark">Fâ–¸</span> Fling
             </div>
             <p style={{ marginTop: "0.9rem", maxWidth: "34ch", opacity: 0.8, fontSize: "0.95rem" }}>
-              Free file dispatch — no account, no ads, no AI training on your files. Links expire
+              Free file dispatch â€” no account, no ads, no AI training on your files. Links expire
               on their own.
             </p>
             <div className="barcode barcode--light" style={{ marginTop: "1.2rem", width: "210px" }} />
@@ -49,11 +49,12 @@ export default function Footer() {
 
         <div className="footer__base">
           <span>
-            © {new Date().getFullYear()} Fling — free file transfer, $0 hosting
+            Â© {new Date().getFullYear()} Fling â€” free file transfer, $0 hosting
           </span>
-          <span>Built on Cloudflare · R2 zero-egress · 2 GB / link · 7-day expiry</span>
+          <span>Backblaze B2 Â· zero-egress Cloudflare Â· 500 MB / link Â· 7-day expiry</span>
         </div>
       </div>
     </footer>
   );
 }
+

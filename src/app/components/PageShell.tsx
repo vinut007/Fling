@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+﻿import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { usePageMeta } from "../lib/meta";
 
@@ -11,7 +11,7 @@ interface Props {
 
 /** Shared chrome for the guide/legal/SEO pages. */
 export default function PageShell({ kicker, title, lead, children }: Props) {
-  usePageMeta(`${title} — Fling`, lead);
+  usePageMeta(`${title} â€” Fling`, lead);
 
   return (
     <>
@@ -33,13 +33,13 @@ export default function PageShell({ kicker, title, lead, children }: Props) {
           <div className="card card--ink center">
             <h2 className="display-md">Ready to send something?</h2>
             <p style={{ opacity: 0.8, maxWidth: "46ch", margin: "1rem auto 1.6rem" }}>
-              2 GB per transfer, password optional, link expires on its own. No account needed.
+              500 MB per transfer, password optional, link expires on its own. No account needed.
             </p>
             <Link to="/" className="btn btn--accent">
               Start a transfer
             </Link>
             <Link to="/p2p/send" className="btn btn--ghost" style={{ marginLeft: "0.8rem", color: "var(--paper-hi)", borderColor: "var(--paper-hi)" }}>
-              Or go P2P →
+              Or go P2P â†’
             </Link>
           </div>
         </div>
@@ -47,3 +47,4 @@ export default function PageShell({ kicker, title, lead, children }: Props) {
     </>
   );
 }
+

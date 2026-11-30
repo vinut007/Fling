@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import Dropzone from "../components/Dropzone";
 import { P2P, type P2PState, type SharedFile } from "../lib/p2p";
@@ -9,19 +9,19 @@ import { usePageMeta } from "../lib/meta";
 type Phase = "select" | "room";
 
 const STATUS: Record<string, string> = {
-  connecting: "Connecting to the relay…",
-  waiting: "Room open — waiting for the receiver",
-  "awaiting-accept": "Receiver joined — waiting for Accept",
-  negotiating: "Setting up the direct tunnel…",
-  transferring: "Streaming browser to browser…",
-  sent: "Complete — every byte delivered",
+  connecting: "Connecting to the relayâ€¦",
+  waiting: "Room open â€” waiting for the receiver",
+  "awaiting-accept": "Receiver joined â€” waiting for Accept",
+  negotiating: "Setting up the direct tunnelâ€¦",
+  transferring: "Streaming browser to browserâ€¦",
+  sent: "Complete â€” every byte delivered",
   "peer-left": "The other side disconnected",
   error: "Connection problem",
 };
 
 export default function P2PSend() {
   usePageMeta(
-    "Quick Transfer (P2P) — send files with no size limit · Fling",
+    "Quick Transfer (P2P) â€” send files with no size limit Â· Fling",
     "Stream files directly between two browsers with a 6-digit code. No server storage, no size limit, no account.",
   );
 
@@ -116,14 +116,14 @@ export default function P2PSend() {
       <section className="section">
         <div className="wrap">
           <div className="p2p">
-            <span className="kicker reveal">Quick transfer — lane 02</span>
+            <span className="kicker reveal">Quick transfer â€” lane 02</span>
             <h1 className="display-lg reveal reveal-1" style={{ margin: "1rem 0 1rem" }}>
               No size limit.<br />
               <span className="orange">No server.</span>
             </h1>
             <p className="hero__lead reveal reveal-2" style={{ marginTop: 0 }}>
               Files stream straight from this browser to the other one over an encrypted
-              WebRTC channel — nothing is uploaded, nothing is stored, so there is nothing to
+              WebRTC channel â€” nothing is uploaded, nothing is stored, so there is nothing to
               cap. Both people just need to be online.
             </p>
 
@@ -150,7 +150,7 @@ export default function P2PSend() {
                           aria-label={`Remove ${f.name}`}
                           onClick={() => setFiles((p) => p.filter((_, j) => j !== i))}
                         >
-                          ✕
+                          âœ•
                         </button>
                       </li>
                     ))}
@@ -162,17 +162,17 @@ export default function P2PSend() {
                       className="input"
                       value={note}
                       maxLength={200}
-                      placeholder="Say what this is…"
+                      placeholder="Say what this isâ€¦"
                       onChange={(e) => setNote(e.target.value)}
                     />
                   </label>
 
                   <div className="dispatch__foot">
                     <div className="mono muted">
-                      {files.length} file{files.length === 1 ? "" : "s"} · {bytes(total)}
+                      {files.length} file{files.length === 1 ? "" : "s"} Â· {bytes(total)}
                     </div>
                     <button className="btn btn--accent" onClick={createRoom}>
-                      Open a room ▸
+                      Open a room â–¸
                     </button>
                   </div>
                 </>
@@ -180,11 +180,11 @@ export default function P2PSend() {
             </div>
 
             <p className="mono muted" style={{ marginTop: "1.2rem", fontSize: "0.7rem" }}>
-              Sending 2 GB or less? The{" "}
+              Sending 500 MB or less? The{" "}
               <Link to="/" style={{ color: "var(--orange-deep)" }}>
                 cloud route
               </Link>{" "}
-              also works — and the receiver doesn't have to be online.
+              also works â€” and the receiver doesn't have to be online.
             </p>
           </div>
         </div>
@@ -216,7 +216,7 @@ export default function P2PSend() {
             <div className="linkbox" style={{ marginTop: "1.6rem" }}>
               <input className="linkbox__input" readOnly value={shareUrl} onFocus={(e) => e.target.select()} />
               <button className="btn btn--accent" onClick={() => copy(shareUrl)}>
-                {copied ? "Copied ✓" : "Copy invite"}
+                {copied ? "Copied âœ“" : "Copy invite"}
               </button>
             </div>
 
@@ -238,7 +238,7 @@ export default function P2PSend() {
                   <span className="mono muted">
                     {bytes(progress.bytes)} / {bytes(progress.total)}
                   </span>
-                  <span className="mono muted">direct · unencrypted storage: none</span>
+                  <span className="mono muted">direct Â· unencrypted storage: none</span>
                 </div>
               </div>
             )}
@@ -252,7 +252,7 @@ export default function P2PSend() {
             {(state === "error" || state === "peer-left") && (
               <div className="alert" style={{ marginTop: "1.1rem" }}>
                 {info || (state === "peer-left" ? "Receiver left the room." : "Connection failed.")}{" "}
-                Symmetric networks occasionally block direct tunnels — retry, or use the cloud
+                Symmetric networks occasionally block direct tunnels â€” retry, or use the cloud
                 route instead.
               </div>
             )}
@@ -268,10 +268,11 @@ export default function P2PSend() {
           </div>
 
           <p className="mono muted center" style={{ marginTop: "1.2rem", fontSize: "0.68rem" }}>
-            Keep this tab open until the transfer finishes — the sender is the storage.
+            Keep this tab open until the transfer finishes â€” the sender is the storage.
           </p>
         </div>
       </div>
     </section>
   );
 }
+

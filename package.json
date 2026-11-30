@@ -6,7 +6,7 @@
   "description": "Free file transfer — upload, share a link, done. P2P quick transfer, password protect, auto-expiry. $0 hosting on Cloudflare.",
   "scripts": {
     "dev": "vite",
-    "dev:worker": "wrangler dev",
+    "dev:worker": "wrangler dev -c wrangler.dev.toml",
     "build": "tsc -p tsconfig.app.json --noEmit && vite build",
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.worker.json --noEmit",
     "deploy": "npm run build && wrangler deploy",
@@ -14,10 +14,11 @@
     "db:schema": "wrangler d1 execute fling --file=./schema.sql --remote",
     "db:schema:local": "wrangler d1 execute fling --local --file=./schema.sql",
     "r2:cors": "node scripts/set-r2-cors.mjs",
+    "b2:cors": "node scripts/set-r2-cors.mjs",
     "smoke:signal": "node scripts/smoke-signal.mjs",
     "smoke:upload": "node scripts/smoke-upload.mjs",
     "smoke": "npm run smoke:upload && npm run smoke:signal",
-    "preview": "npm run build && wrangler dev"
+    "preview": "npm run build && wrangler dev -c wrangler.dev.toml"
   },
   "dependencies": {
     "aws4fetch": "^1.0.20",

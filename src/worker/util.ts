@@ -5,15 +5,22 @@
 export interface Env {
   ASSETS: { fetch(req: Request): Promise<Response> };
   DB: D1Database;
-  FILES: R2Bucket;
+  /** Local-dev binding only — production storage is any S3-compatible bucket (B2, R2, …). */
+  FILES?: R2Bucket;
   SIGNAL: DurableObjectNamespace;
 
   // vars (wrangler.toml)
   ALLOWED_ORIGIN?: string;
   MAX_UPLOAD_BYTES?: string;
   MAX_ACTIVE_BYTES?: string;
+  /** S3-compatible storage target. Endpoint/region/bucket are not secret. */
+  S3_ENDPOINT?: string;
+  S3_REGION?: string;
+  S3_BUCKET?: string;
 
-  // secrets (wrangler secret put / .dev.vars)
+  // secrets (wrangler secret put / .dev.vars) — S3_* preferred, R2_* accepted
+  S3_ACCESS_KEY_ID?: string;
+  S3_SECRET_ACCESS_KEY?: string;
   R2_ACCOUNT_ID?: string;
   R2_ACCESS_KEY_ID?: string;
   R2_SECRET_ACCESS_KEY?: string;
@@ -22,8 +29,16 @@ export interface Env {
   TURNSTILE_SECRET?: string;
 }
 
-export const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB
-export const MAX_ACTIVE_BYTES = 10 * 1024 * 1024 * 1024; // stay inside R2 free tier
+/** 500 MB per transfer — personal-use cap. */
+export const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
+/**
+ * User-Agent for Worker-originated storage requests (unsigned under SigV4, so
+ * it never affects the signature). Some B2-fronted edges 403 UA-less requests;
+ * the real safety net is `probeObject`'s ranged-GET fallback either way.
+ */
+export const STORAGE_UA = "fling-storage/1.0";
+/** 8 GB — stays inside Backblaze B2's free 10 GB forever. */
+export const MAX_ACTIVE_BYTES = 8 * 1024 * 1024 * 1024;
 export const MAX_FILES = 20;
 export const ANON_TTL_S = 7 * 24 * 3600;
 export const USER_TTL_S = 15 * 24 * 3600;
@@ -201,15 +216,33 @@ export function r2Endpoint(env: Env): string {
 }
 
 /**
- * True once real R2 credentials are present. The committed placeholder values
- * would "sign" successfully and then fail with a confusing 403 inside the
- * browser, so callers short-circuit with a clear 503 instead.
+ * Storage endpoint for presigned URLs. Set `S3_ENDPOINT` for any S3-compatible
+ * provider (Backblaze B2: `https://s3.<region>.backblazeb2.com`); without it we
+ * fall back to Cloudflare R2's account-derived endpoint.
  */
-export function r2Configured(env: Env): boolean {
-  const { R2_ACCOUNT_ID: a, R2_ACCESS_KEY_ID: k, R2_SECRET_ACCESS_KEY: s } = env;
-  const placeholder = (v: string | undefined) =>
-    !v || /REPLACE_WITH|^your_|^change_me/i.test(v);
-  return !placeholder(a) && !placeholder(k) && !placeholder(s);
+export function s3Endpoint(env: Env): string {
+  const custom = env.S3_ENDPOINT?.trim().replace(/\/+$/, "");
+  if (custom) return custom;
+  if (env.R2_ACCOUNT_ID) return r2Endpoint(env);
+  return "";
+}
+
+/** Access key pair, accepting both S3_* (provider-neutral) and legacy R2_* names. */
+export function storageCreds(env: Env): { accessKeyId: string; secretAccessKey: string } | null {
+  const placeholder = (v?: string) => !v || /REPLACE_WITH|^your_|^change_me/i.test(v);
+  const accessKeyId = env.S3_ACCESS_KEY_ID || env.R2_ACCESS_KEY_ID;
+  const secretAccessKey = env.S3_SECRET_ACCESS_KEY || env.R2_SECRET_ACCESS_KEY;
+  if (placeholder(accessKeyId) || placeholder(secretAccessKey)) return null;
+  return { accessKeyId: accessKeyId!, secretAccessKey: secretAccessKey! };
+}
+
+/**
+ * True once real storage credentials are present. Placeholder values would
+ * "sign" successfully and then fail with a confusing 403 inside the browser,
+ * so callers behave differently instead.
+ */
+export function s3Configured(env: Env): boolean {
+  return !!storageCreds(env) && !!s3Endpoint(env);
 }
 
 export function objectKey(transferId: string, index: number, name: string): string {
@@ -227,25 +260,46 @@ export function safeName(raw: string): string {
 }
 
 /**
- * Presigned S3 URL (SigV4) so file bytes travel browser <-> R2 and never
- * through the Worker — that is what makes 2 GB uploads possible on free plan.
+ * SigV4 region for signing. Explicit `S3_REGION` wins (Backblaze B2 needs its
+ * real region, e.g. `us-west-004`); otherwise derive it from the endpoint host
+ * (`s3.us-west-004.backblazeb2.com`) and finally fall back to `auto` (R2).
+ */
+export function s3Region(env: Env): string {
+  const explicit = env.S3_REGION?.trim();
+  if (explicit) return explicit;
+  try {
+    const host = new URL(s3Endpoint(env)).hostname;
+    const m = host.match(/^s3[.-]([a-z0-9-]+)\.(backblazeb2|amazonaws)\./);
+    if (m) return m[1];
+  } catch {
+    /* ignore */
+  }
+  return "auto";
+}
+
+/**
+ * Presigned S3 URL (SigV4) so file bytes travel browser <-> storage and never
+ * through the Worker — that is what keeps large uploads possible on free plans.
  */
 export async function presign(
   env: Env,
-  method: "PUT" | "GET",
+  method: "PUT" | "GET" | "HEAD" | "DELETE",
   key: string,
   opts: { contentType?: string; downloadName?: string; expiresIn?: number } = {},
 ): Promise<string> {
+  const creds = storageCreds(env);
+  if (!creds) throw new Error("storage credentials are not configured");
   const { AwsClient } = await import("aws4fetch");
   const aws = new AwsClient({
-    accessKeyId: env.R2_ACCESS_KEY_ID!,
-    secretAccessKey: env.R2_SECRET_ACCESS_KEY!,
+    accessKeyId: creds.accessKeyId,
+    secretAccessKey: creds.secretAccessKey,
     service: "s3",
-    region: "auto",
+    region: s3Region(env),
   });
 
+  const bucket = env.S3_BUCKET || env.R2_BUCKET || BUCKET;
   const url = new URL(
-    `${r2Endpoint(env)}/${encodeURIComponent(env.R2_BUCKET || BUCKET)}/${key.split("/").map(encodeURIComponent).join("/")}`,
+    `${s3Endpoint(env)}/${encodeURIComponent(bucket)}/${key.split("/").map(encodeURIComponent).join("/")}`,
   );
   const headers: Record<string, string> = {};
   if (opts.contentType && method === "PUT") headers["content-type"] = opts.contentType;
@@ -272,6 +326,108 @@ export async function presign(
     aws: { signQuery: true },
   });
   return signed.url;
+}
+
+/**
+ * Size of a stored object in bytes, or null when it is missing. Works against
+ * any S3-compatible backend: a presigned HEAD for cloud storage, the local
+ * `FILES` binding in `wrangler dev`.
+ */
+export async function objectSize(env: Env, key: string): Promise<number | null> {
+  return (await probeObject(env, key)).size;
+}
+
+/** Result of a storage HEAD probe — `status`/`error` explain a null size. */
+export interface ObjectProbe {
+  size: number | null;
+  status?: number;
+  error?: string;
+  /** Signed HEAD URL when the HEAD failed — replayable for diagnostics. */
+  url?: string;
+  /** Fallback ranged-GET result: "status=206 range=bytes 0-0/123". */
+  range?: string;
+  rangeSize?: number | null;
+}
+
+/**
+ * Like `objectSize`, but reports *why* a size could not be read (HTTP status,
+ * thrown error, missing header). Used by `complete` so a failed verification
+ * is diagnosable instead of a bare `null`.
+ *
+ * Verified against production B2 (Nov 2026): a Worker-originated presigned HEAD
+ * intermittently gets 403 from the Cloudflare edge in front of B2 — the URL's
+ * signature is fine (it replays 200 from any other network). So a failed HEAD
+ * falls back to a 1-byte ranged GET, whose Content-Range carries the full
+ * object size; that path has returned correct 206/404 answers every time.
+ * Never report "incomplete" off a HEAD failure alone.
+ */
+export async function probeObject(env: Env, key: string): Promise<ObjectProbe> {
+  if (s3Configured(env)) {
+    let headUrl: string | undefined;
+    try {
+      headUrl = await presign(env, "HEAD", key, { expiresIn: 300 });
+      const res = await fetch(headUrl, { method: "HEAD", headers: { "user-agent": STORAGE_UA } });
+      if (res.ok) {
+        const len = res.headers.get("content-length");
+        if (len === null) return { size: null, status: res.status, url: headUrl, error: "no content-length" };
+        const n = Number(len);
+        if (!Number.isFinite(n)) return { size: null, status: res.status, url: headUrl, error: `bad content-length ${JSON.stringify(len)}` };
+        return { size: n, status: res.status, url: headUrl };
+      }
+      const probe: ObjectProbe = { size: null, status: res.status, url: headUrl };
+      probe.error =
+        [...res.headers.entries()]
+          .filter(([k]) => /^(x-amz|x-b2|server|www-authenticate|cf-)/i.test(k))
+          .map(([k, v]) => `${k}=${v}`)
+          .slice(0, 10)
+          .join("; ") || "(no diagnostic headers)";
+
+      // Fallback: 1-byte ranged GET — same signature scheme, yields the total
+      // size from Content-Range ("bytes 0-0/225443840").
+      try {
+        const getUrl = await presign(env, "GET", key, { expiresIn: 300 });
+        const g = await fetch(getUrl, { headers: { range: "bytes=0-0", "user-agent": STORAGE_UA } });
+        probe.range = `status=${g.status} range=${g.headers.get("content-range") ?? "(none)"}`;
+        const cr = g.headers.get("content-range") || "";
+        const m = cr.match(/\/(\d+)\s*$/);
+        probe.rangeSize = m ? Number(m[1]) : null;
+        if (g.ok && probe.rangeSize !== null && Number.isFinite(probe.rangeSize)) {
+          // Keep `error` (the 403's headers) — size came from Content-Range.
+          return { ...probe, size: probe.rangeSize, status: res.status };
+        }
+      } catch (e) {
+        probe.range = `error=${e instanceof Error ? e.message : String(e)}`;
+      }
+      return probe;
+    } catch (e) {
+      return { size: null, error: e instanceof Error ? e.message : String(e), url: headUrl };
+    }
+  }
+  if (!env.FILES) return { size: null, error: "no storage binding" };
+  try {
+    const obj = await env.FILES.head(key);
+    return { size: obj ? obj.size : null, error: obj ? undefined : "object not found" };
+  } catch (e) {
+    return { size: null, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Best-effort object delete: signed S3 DELETE in cloud mode, binding locally. */
+export async function deleteObject(env: Env, key: string): Promise<void> {
+  if (s3Configured(env)) {
+    try {
+      const url = await presign(env, "DELETE", key, { expiresIn: 300 });
+      await fetch(url, { method: "DELETE", headers: { "user-agent": STORAGE_UA } });
+    } catch {
+      /* the row still goes away; orphaned objects are cleaned by expiry */
+    }
+    return;
+  }
+  try {
+    await env.FILES?.delete(key);
+  } catch {
+    /* ignore */
+  }
 }
 
 /** Optional Cloudflare Turnstile check (free, only enforced if a secret is set). */

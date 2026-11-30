@@ -1,8 +1,19 @@
 # Copy to `.dev.vars` for local development (never commit .dev.vars).
 # In production use:  npx wrangler secret put NAME
 
-R2_ACCOUNT_ID=your_cloudflare_account_id
-R2_ACCESS_KEY_ID=your_r2_s3_access_key_id
-R2_SECRET_ACCESS_KEY=your_r2_s3_secret_access_key
+# --- Storage: Backblaze B2 (S3-compatible, no credit card) ------------------
+# Endpoint/region/bucket are NOT secret — for production put them in the
+# [vars] section of wrangler.toml instead of here.
+S3_ENDPOINT=https://s3.us-west-004.backblazeb2.com
+S3_REGION=us-west-004
+S3_BUCKET=fling-files
+S3_ACCESS_KEY_ID=your_b2_application_key_id
+S3_SECRET_ACCESS_KEY=your_b2_application_key
+
+# --- Alternative: Cloudflare R2 (needs a payment method on file) -----------
+# R2_ACCOUNT_ID=your_cloudflare_account_id
+# R2_ACCESS_KEY_ID=your_r2_s3_access_key_id
+# R2_SECRET_ACCESS_KEY=your_r2_s3_secret_access_key
+
 SESSION_SECRET=change_me_to_a_random_64_char_hex_string
 # TURNSTILE_SECRET=optional_if_you_enable_captcha

@@ -1,17 +1,17 @@
-import { Outlet, useLocation } from "react-router-dom";
+﻿import { Outlet, useLocation } from "react-router-dom";
 import { useEffect } from "react";
 import Nav from "./Nav";
 import Footer from "./Footer";
 
 const TICKER = [
   "No sign-up required",
-  "Up to 2 GB per transfer",
+  "Up to 500 MB per transfer",
   "Links expire in 7 days",
   "Optional password lock",
   "P2P mode: no size limit",
   "Zero egress fees, forever",
   "Files auto-deleted on schedule",
-  "No ads · No AI training on your data",
+  "No ads Â· No AI training on your data",
 ];
 
 export default function Layout() {
@@ -38,3 +38,4 @@ export default function Layout() {
     </>
   );
 }
+

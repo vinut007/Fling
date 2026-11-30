@@ -1,0 +1,41 @@
+# Local development config:  npx wrangler dev -c wrangler.dev.toml  (npm run dev:worker)
+# Identical to wrangler.toml plus a LOCAL-ONLY R2 binding that powers the dev
+# storage proxy (/api/dev/*) so uploads work with zero credentials.
+# Keep in sync with wrangler.toml — production (wrangler.toml) has no R2 binding.
+
+name = "fling"
+main = "src/worker/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/signal/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "fling"
+database_id = "53e67deb-ad8b-41f9-8cd9-cd45c2c56880"
+
+# Local-only storage binding for the dev proxy (never deployed)
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "fling-files"
+
+[[durable_objects.bindings]]
+name = "SIGNAL"
+class_name = "SignalRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SignalRoom"]
+
+[triggers]
+crons = ["0 * * * *"]
+
+[vars]
+ALLOWED_ORIGIN = ""
+MAX_UPLOAD_BYTES = "524288000"
+MAX_ACTIVE_BYTES = "8589934592"
