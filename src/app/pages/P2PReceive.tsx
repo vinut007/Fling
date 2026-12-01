@@ -82,6 +82,13 @@ export default function P2PReceive() {
     setParams({}, { replace: true });
   };
 
+  /* Auto-join when the invite link / QR carried a room code (?c=123456). */
+  useEffect(() => {
+    const c = params.get("c");
+    if (c && /^\d{6}$/.test(c)) void connect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const accept = () => {
     setAccepted(true);
     p2pRef.current?.accept();

@@ -5,6 +5,7 @@ import {
   MAX_ACTIVE_BYTES,
   MAX_FILES,
   MAX_UPLOAD_BYTES,
+  STORAGE_UA,
   USER_TTL_S,
   baseUrl,
   clientIp,
@@ -371,6 +372,43 @@ export function registerTransferRoutes(app: Hono<{ Bindings: Env }>): void {
     return json({ url, name: file.name, size: file.size });
   });
 
+    // ── NEW: Worker‑side download (bypasses RDP header stripping) ──
+    app.get("/api/dl/:id/:index", async (c) => {
+      const env = c.env;
+      const id = c.req.param("id");
+      const index = parseInt(c.req.param("index"), 10);
+
+      const row = await getTransfer(env.DB, id);
+      if (!row || row.active !== 1) return fail(404, "Transfer not found.");
+      if (!(await isUnlocked(c.req.raw, env, row))) return fail(401, "This transfer is password protected.");
+
+      const files = parseFiles(row);
+      const file = files.find((f) => f.index === index);
+      if (!file) return fail(404, "File not found.");
+
+      const url = await presign(env, "GET", file.key, {
+        downloadName: file.name,
+        expiresIn: 3600,
+      });
+
+      try {
+        const res = await fetch(url, { headers: { "User-Agent": STORAGE_UA } });
+        if (!res.ok) {
+          const txt = await res.text();
+          return fail(502, `B2 error: ${txt.slice(0, 200)}`);
+        }
+        return new Response(res.body, {
+          headers: {
+            "Content-Disposition": `attachment; filename="${file.name}"`,
+            "Content-Type": res.headers.get("content-type") || "application/octet-stream",
+            "Cache-Control": "private, max-age=0",
+          },
+        });
+      } catch (e) {
+        return fail(500, "Download failed");
+      }
+    });
+
   /* -------------------------------------------------------- delete ------ */
   app.post("/api/transfers/:id/delete", async (c) => {
     const env = c.env;
@@ -513,6 +551,97 @@ export function registerTransferRoutes(app: Hono<{ Bindings: Env }>): void {
     if (!room) return fail(404, "That room code is not active.", "not_found");
     return json({ code, active: true });
   });
+
+  /* ------------------------------------------------- ICE server list ----- *
+   * STUN only gets peers discovered; TURN relays bytes when both sides are
+   * behind symmetric NAT. Two free relay sources, no card anywhere:
+   *   1. Cloudflare speed-test TURN — official creds endpoint, no signup;
+   *      fetched server-side (it 403s non-browser User-Agents)
+   *   2. Cloudflare Realtime TURN — 1 TB/month free, short-lived credentials
+   *      issued server-side when CF_TURN_KEY_ID/CF_TURN_API_TOKEN are set.
+   * The list is cached briefly per isolate; credentials are only checked by
+   * TURN at allocation time, so a session that connects stays connected even
+   * if the credentials age out mid-transfer.
+   */
+  interface IceServer {
+    urls: string | string[];
+    username?: string;
+    credential?: string;
+  }
+  let iceCache: { at: number; servers: IceServer[] } | null = null;
+  const ICE_CACHE_MS = 60_000;
+
+  app.get("/api/p2p/ice", async (c) => {
+    if (!(iceCache && Date.now() - iceCache.at < ICE_CACHE_MS)) {
+      const servers: IceServer[] = [
+        { urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] },
+      ];
+      servers.push(...(await turnServers(c.env)));
+      iceCache = { at: Date.now(), servers };
+    }
+    return c.json({ iceServers: iceCache.servers }, 200, {
+      "Cache-Control": "private, max-age=60",
+    });
+  });
+
+  /** TURN relay servers: official key if configured, else the public creds endpoint. */
+  async function turnServers(env: Env): Promise<IceServer[]> {
+    // 1. Cloudflare Realtime TURN (own key — 1 TB/month free tier)
+    if (env.CF_TURN_KEY_ID && env.CF_TURN_API_TOKEN) {
+      try {
+        const res = await fetch(
+          `https://rtc.live.cloudflare.com/v1/turn/keys/${env.CF_TURN_KEY_ID}/credentials/generate-ice-servers`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${env.CF_TURN_API_TOKEN}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ ttl: 86400 }),
+          },
+        );
+        if (res.ok) {
+          const data = (await res.json()) as { iceServers?: IceServer[] };
+          const turn = (data.iceServers ?? []).filter(
+            (s) => !String(s.urls ?? "").includes("stun:"),
+          );
+          if (turn.length) return turn;
+        }
+      } catch {
+        /* fall through to the public endpoint */
+      }
+    }
+
+    // 2. Cloudflare's public speed-test credentials (no signup, no card)
+    try {
+      const res = await fetch("https://speed.cloudflare.com/turn-creds", {
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36",
+          Referer: "https://speed.cloudflare.com/",
+          Accept: "application/json",
+        },
+      });
+      if (res.ok) {
+        const d = (await res.json()) as {
+          urls?: string[];
+          username?: string;
+          credential?: string;
+        };
+        if (d.urls?.length && d.username && d.credential) {
+          // Drop exact port-53 TURN URLs — browsers block them (Cloudflare's
+          // own docs warn about it). Don't match ":5349" though!
+          const urls = d.urls.filter((u) => !u.startsWith("stun:") && !/:53(?![0-9])/.test(u));
+          if (urls.length) {
+            return [{ urls, username: d.username, credential: d.credential }];
+          }
+        }
+      }
+    } catch {
+      /* STUN-only is still returned — same behaviour as before TURN existed */
+    }
+    return [];
+  }
 }
 
 export async function deleteTransfer(env: Env, row: { id: string; files: string }): Promise<void> {

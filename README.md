@@ -132,6 +132,7 @@ plus the canonical/SEO URLs in `index.html` and `src/app/lib/brand.ts`.
 | `src/app/lib/brand.ts` | Brand name, tagline, domain, contact email, limits shown in copy |
 | `schema.sql` | D1 schema (re-run with `npm run db:schema` after changes) |
 | Turnstile CAPTCHA (optional) | Create a Turnstile widget, then `npx wrangler secret put TURNSTILE_SECRET`. The Worker already verifies a `captcha` token on `POST /api/transfers` — wire the widget into the upload form (`dispatch()` would send `captcha` alongside `files`) before enabling the secret, otherwise uploads are rejected by design. |
+| TURN relay upgrade (optional) | Works out of the box: the Worker's `GET /api/p2p/ice` fetches Cloudflare's public speed-test TURN credentials (no signup, no card) and serves them to both peers — verified with `node scripts/diag-turn-browser.mjs`. For your own **1 TB/month** quota instead: dashboard → *Realtime* → *TURN keys* → create a key, then `npx wrangler secret put CF_TURN_KEY_ID` (the key ID) and `npx wrangler secret put CF_TURN_API_TOKEN` (an API token with *Realtime TURN: Edit*); the Worker then mints short-lived official credentials (cached 60 s per isolate). |
 | Hourly cleanup | `[triggers] crons` in `wrangler.toml` — deletes expired transfers from storage + D1 |
 
 ## 6. How the product works
@@ -149,7 +150,11 @@ plus the canonical/SEO URLs in `index.html` and `src/app/lib/brand.ts`.
   (10 transfers/hour, 10 unlock attempts/15 min, 120 downloads/min).
 - **P2P route** — `/api/p2p/room` reserves a unique 6-digit code in D1; `/signal/:code`
   proxies WebSockets to one Durable Object that relays *only* SDP/ICE JSON; file bytes cross
-  an ordered `RTCDataChannel` in 64 KB frames with backpressure.
+  an ordered `RTCDataChannel` in 64 KB frames with backpressure. `GET /api/p2p/ice` hands the
+  browser STUN + free TURN relay credentials (Cloudflare's public speed-test endpoint, or your
+  own Realtime TURN key when its secrets are set) so transfers survive symmetric NAT. The
+  sender's room page renders a QR of `/p2p/receive?c=CODE`; the receiver auto-joins from that
+  link.
 
 ## 7. Launch extras
 

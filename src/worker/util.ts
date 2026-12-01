@@ -27,6 +27,10 @@ export interface Env {
   R2_BUCKET?: string;
   SESSION_SECRET?: string;
   TURNSTILE_SECRET?: string;
+
+  // Cloudflare Realtime TURN (optional — 1 TB/month free tier)
+  CF_TURN_KEY_ID?: string;
+  CF_TURN_API_TOKEN?: string;
 }
 
 /** 500 MB per transfer — personal-use cap. */

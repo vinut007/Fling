@@ -58,11 +58,8 @@ export default function Download() {
   const download = async (index: number) => {
     setDownloading(index);
     try {
-      const d = await api<{ url: string }>(`/api/d/${id}/download/${index}`, {
-        method: "POST",
-        body: JSON.stringify({}),
-      });
-      window.location.href = d.url;
+      // Use the RDP‑safe endpoint that always returns Content‑Disposition: attachment
+      window.location.href = `/api/dl/${id}/0`;
     } catch (e) {
       setError(errorMessage(e));
     } finally {

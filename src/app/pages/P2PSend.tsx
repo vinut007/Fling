@@ -1,5 +1,6 @@
 ﻿import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import QRCode from "qrcode";
 import Dropzone from "../components/Dropzone";
 import { P2P, type P2PState, type SharedFile } from "../lib/p2p";
 import { api, errorMessage } from "../lib/api";
@@ -34,6 +35,7 @@ export default function P2PSend() {
   const [progress, setProgress] = useState({ bytes: 0, total: 0 });
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [qr, setQr] = useState("");
 
   const p2pRef = useRef<P2P | null>(null);
   const filesRef = useRef<File[]>([]);
@@ -42,6 +44,27 @@ export default function P2PSend() {
   const total = files.reduce((n, f) => n + f.size, 0);
 
   useEffect(() => () => p2pRef.current?.close(), []);
+
+  /* QR of the invite link — the receiver just points a camera at it. */
+  useEffect(() => {
+    if (!code) {
+      setQr("");
+      return;
+    }
+    let cancelled = false;
+    QRCode.toDataURL(`${window.location.origin}/p2p/receive?c=${code}`, {
+      width: 264,
+      margin: 1,
+      color: { dark: "#141414", light: "#ffffff" },
+    })
+      .then((url) => {
+        if (!cancelled) setQr(url);
+      })
+      .catch(() => setQr(""));
+    return () => {
+      cancelled = true;
+    };
+  }, [code]);
 
   const addFiles = (incoming: File[]) => {
     setError("");
@@ -213,11 +236,35 @@ export default function P2PSend() {
               ))}
             </div>
 
-            <div className="linkbox" style={{ marginTop: "1.6rem" }}>
-              <input className="linkbox__input" readOnly value={shareUrl} onFocus={(e) => e.target.select()} />
-              <button className="btn btn--accent" onClick={() => copy(shareUrl)}>
-                {copied ? "Copied âœ“" : "Copy invite"}
-              </button>
+            <div
+              style={{
+                display: "flex",
+                gap: "1.5rem",
+                alignItems: "center",
+                flexWrap: "wrap",
+                marginTop: "1.6rem",
+              }}
+            >
+              <div className="linkbox" style={{ flex: "1 1 260px", marginTop: 0 }}>
+                <input className="linkbox__input" readOnly value={shareUrl} onFocus={(e) => e.target.select()} />
+                <button className="btn btn--accent" onClick={() => copy(shareUrl)}>
+                  {copied ? "Copied âœ“" : "Copy invite"}
+                </button>
+              </div>
+              {qr && (
+                <figure style={{ margin: 0, textAlign: "center" }}>
+                  <img
+                    src={qr}
+                    alt={`QR code for room ${code}`}
+                    width={148}
+                    height={148}
+                    style={{ background: "#fff", padding: 8, borderRadius: 10, display: "block" }}
+                  />
+                  <figcaption className="mono muted" style={{ fontSize: "0.64rem", marginTop: "0.45rem" }}>
+                    scan to join
+                  </figcaption>
+                </figure>
+              )}
             </div>
 
             <div className="perf" />

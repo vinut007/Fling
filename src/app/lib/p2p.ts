@@ -34,12 +34,25 @@ export interface P2PHandlers {
   onFile?: (index: number, name: string, blob: Blob) => void;
 }
 
-const ICE: RTCConfiguration = {
+const ICE_FALLBACK: RTCConfiguration = {
   iceServers: [
     { urls: "stun:stun.l.google.com:19302" },
     { urls: "stun:stun.cloudflare.com:3478" },
   ],
 };
+
+let icePromise: Promise<RTCConfiguration> | null = null;
+/**
+ * ICE list from the Worker: STUN + free TURN relay fallbacks (Cloudflare
+ * Realtime TURN / freeturn.net). If the endpoint is unreachable we still
+ * get plain STUN, exactly as before.
+ */
+function getIce(): Promise<RTCConfiguration> {
+  icePromise ??= fetch("/api/p2p/ice")
+    .then((r) => (r.ok ? (r.json() as Promise<RTCConfiguration>) : ICE_FALLBACK))
+    .catch(() => ICE_FALLBACK);
+  return icePromise;
+}
 
 const CHUNK = 64 * 1024;
 const HIGH_WATER = 2 * 1024 * 1024;
@@ -170,7 +183,7 @@ export class P2P {
     this.setState("negotiating");
     this.remoteDescSet = false;
     this.pendingCandidates = [];
-    const pc = new RTCPeerConnection(ICE);
+    const pc = new RTCPeerConnection(await getIce());
     this.pc = pc;
 
     const channel = pc.createDataChannel("files", { ordered: true });
@@ -199,7 +212,7 @@ export class P2P {
     if (p.sdp) {
       if (this.role === "receiver") {
         this.setState("negotiating");
-        const pc = new RTCPeerConnection(ICE);
+        const pc = new RTCPeerConnection(await getIce());
         this.pc = pc;
         pc.ondatachannel = (e) => this.attachReceiverChannel(e.channel);
         pc.onicecandidate = (e) => {
