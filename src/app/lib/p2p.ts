@@ -76,6 +76,8 @@ export class P2P {
   /** ICE candidates that arrived before the remote description was applied. */
   private pendingCandidates: RTCIceCandidateInit[] = [];
   private remoteDescSet = false;
+  /** Candidate tally — surfaced in failure messages so errors are actionable. */
+  private gathered = { host: 0, srflx: 0, relay: 0, prflx: 0 };
 
   meta: SharedFile[] = [];
   note = "";
@@ -191,12 +193,10 @@ export class P2P {
     channel.bufferedAmountLowThreshold = LOW_WATER;
     channel.onopen = () => void this.flush();
 
-    pc.onicecandidate = (e) => {
-      if (e.candidate) this.sendWs({ t: "signal", payload: { candidate: e.candidate } });
-    };
+    pc.onicecandidate = (e) => this.onLocalCandidate(e);
 
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === "failed") this.setState("error", "Peer connection failed.");
+      if (pc.connectionState === "failed") void this.onFailed(pc);
     };
 
     const offer = await pc.createOffer();
@@ -215,11 +215,9 @@ export class P2P {
         const pc = new RTCPeerConnection(await getIce());
         this.pc = pc;
         pc.ondatachannel = (e) => this.attachReceiverChannel(e.channel);
-        pc.onicecandidate = (e) => {
-          if (e.candidate) this.sendWs({ t: "signal", payload: { candidate: e.candidate } });
-        };
+        pc.onicecandidate = (e) => this.onLocalCandidate(e);
         pc.onconnectionstatechange = () => {
-          if (pc.connectionState === "failed") this.setState("error", "Peer connection failed.");
+          if (pc.connectionState === "failed") void this.onFailed(pc);
         };
         await pc.setRemoteDescription(p.sdp);
         this.remoteDescSet = true;
@@ -260,6 +258,46 @@ export class P2P {
         /* ignore individually unusable candidates */
       }
     }
+  }
+
+  private onLocalCandidate(e: RTCPeerConnectionIceEvent): void {
+    if (!e.candidate) return;
+    const t = e.candidate.type as keyof typeof this.gathered | undefined;
+    if (t && t in this.gathered) this.gathered[t]++;
+    this.sendWs({ t: "signal", payload: { candidate: e.candidate } });
+  }
+
+  /**
+   * Turn "Peer connection failed" into something actionable: how many
+   * candidates this side gathered (relay > 0 means TURN was reachable) and
+   * which candidate pair ICE last attempted. Shown verbatim in the UI.
+   */
+  private async onFailed(pc: RTCPeerConnection): Promise<void> {
+    const g = this.gathered;
+    let detail = `gathered host ${g.host} · srflx ${g.srflx} · relay ${g.relay}`;
+    try {
+      const stats = await pc.getStats();
+      let chosen: Record<string, unknown> | undefined;
+      stats.forEach((r) => {
+        const rep = r as Record<string, unknown>;
+        if (rep.type !== "candidate-pair") return;
+        if (!chosen || (rep.nominated === true && chosen.nominated !== true)) chosen = rep;
+      });
+      if (chosen) {
+        const loc = stats.get(String(chosen.localCandidateId)) as
+          | Record<string, unknown>
+          | undefined;
+        const rem = stats.get(String(chosen.remoteCandidateId)) as
+          | Record<string, unknown>
+          | undefined;
+        if (loc && rem) {
+          detail += ` · tried ${loc.candidateType}→${rem.candidateType} (${String(chosen.state)})`;
+        }
+      }
+    } catch {
+      /* getStats is best-effort */
+    }
+    this.setState("error", `Peer connection failed — ${detail}.`);
   }
 
   /* ----------------------------------------------------- receiver channel */

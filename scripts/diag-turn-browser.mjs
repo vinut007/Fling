@@ -34,16 +34,15 @@ function findBrowser() {
 }
 
 async function fetchCreds() {
-  const res = await fetch("https://speed.cloudflare.com/turn-creds", {
-    headers: {
-      "User-Agent":
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36",
-      Referer: "https://speed.cloudflare.com/",
-      Accept: "application/json",
-    },
-  });
-  if (!res.ok) throw new Error(`creds endpoint HTTP ${res.status}`);
-  return res.json();
+  // Test the production chain: our Worker's /api/p2p/ice (STUN + free TURN,
+  // including the port-443 transports for strict firewalls).
+  const res = await fetch("https://fling.vinutnaik53.workers.dev/api/p2p/ice");
+  if (!res.ok) throw new Error(`ice endpoint HTTP ${res.status}`);
+  const data = await res.json();
+  if (!Array.isArray(data.iceServers) || !data.iceServers.length) {
+    throw new Error("no iceServers from production endpoint");
+  }
+  return data.iceServers;
 }
 
 function page(iceServers, port) {
@@ -73,13 +72,12 @@ async function main() {
   if (!browser) throw new Error("no Edge/Chrome found on this machine");
   console.log("1. browser:", browser);
 
-  console.log("2. fetching fresh free TURN creds…");
-  const creds = await fetchCreds();
-  const iceServers = (creds.urls || [])
-    .filter((u) => !u.startsWith("stun:"))
-    .map((u) => ({ urls: u, username: creds.username, credential: creds.credential }));
-  if (!iceServers.length) throw new Error("no TURN urls in creds");
-  console.log("   turn urls:", iceServers.map((s) => s.urls));
+  console.log("2. fetching ICE list from production /api/p2p/ice…");
+  const iceServers = await fetchCreds();
+  console.log(
+    "   servers:",
+    iceServers.map((s) => (Array.isArray(s.urls) ? s.urls.join(",") : s.urls)),
+  );
 
   // local server: serves the test page, receives the results
   const htmlFile = join(tmpdir(), "fling-turn-test.html");

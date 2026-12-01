@@ -632,6 +632,17 @@ export function registerTransferRoutes(app: Hono<{ Bindings: Env }>): void {
           // Drop exact port-53 TURN URLs — browsers block them (Cloudflare's
           // own docs warn about it). Don't match ":5349" though!
           const urls = d.urls.filter((u) => !u.startsWith("stun:") && !/:53(?![0-9])/.test(u));
+          // RDP/corporate networks often allow only 443 out. Cloudflare's TURN
+          // also listens on 443 (UDP + TLS) — append those transports so a
+          // strict firewall still gets a relay path.
+          if (urls.some((u) => u.includes("turn.cloudflare.com"))) {
+            for (const extra of [
+              "turn:turn.cloudflare.com:443?transport=udp",
+              "turns:turn.cloudflare.com:443?transport=tcp",
+            ]) {
+              if (!urls.includes(extra)) urls.push(extra);
+            }
+          }
           if (urls.length) {
             return [{ urls, username: d.username, credential: d.credential }];
           }
