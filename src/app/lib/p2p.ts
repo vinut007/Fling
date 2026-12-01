@@ -32,6 +32,8 @@ export interface P2PHandlers {
   onProgress?: (bytes: number, total: number) => void;
   /** receiver: a finished file, ready to save */
   onFile?: (index: number, name: string, blob: Blob) => void;
+  /** once the channel opens: whether ICE chose a direct or TURN-relayed path */
+  onPath?: (path: "direct" | "relay") => void;
 }
 
 const ICE_FALLBACK: RTCConfiguration = {
@@ -55,8 +57,10 @@ function getIce(): Promise<RTCConfiguration> {
 }
 
 const CHUNK = 64 * 1024;
-const HIGH_WATER = 2 * 1024 * 1024;
-const LOW_WATER = 512 * 1024;
+// Deep pipeline: relayed (TURN) paths have high RTT, so a small send buffer
+// starves the channel — 8 MB in flight keeps a 200 ms path saturated.
+const HIGH_WATER = 8 * 1024 * 1024;
+const LOW_WATER = 2 * 1024 * 1024;
 const HEADER_BYTES = 8;
 
 function wsUrl(code: string): string {
@@ -191,7 +195,10 @@ export class P2P {
     const channel = pc.createDataChannel("files", { ordered: true });
     this.channel = channel;
     channel.bufferedAmountLowThreshold = LOW_WATER;
-    channel.onopen = () => void this.flush();
+    channel.onopen = () => {
+      this.watchPath();
+      void this.flush();
+    };
 
     pc.onicecandidate = (e) => this.onLocalCandidate(e);
 
@@ -300,10 +307,35 @@ export class P2P {
     this.setState("error", `Peer connection failed — ${detail}.`);
   }
 
+  /** Report whether the live channel is direct or relayed through TURN. */
+  private watchPath(): void {
+    void (async () => {
+      try {
+        const pc = this.pc;
+        if (!pc) return;
+        const stats = await pc.getStats();
+        let pair: Record<string, unknown> | undefined;
+        stats.forEach((r) => {
+          const rep = r as Record<string, unknown>;
+          if (rep.type !== "candidate-pair" || rep.state !== "succeeded") return;
+          if (!pair || (rep.nominated === true && pair.nominated !== true)) pair = rep;
+        });
+        if (!pair) return;
+        const local = stats.get(String(pair.localCandidateId)) as
+          | Record<string, unknown>
+          | undefined;
+        this.handlers.onPath?.(local?.candidateType === "relay" ? "relay" : "direct");
+      } catch {
+        /* path hint is best-effort */
+      }
+    })();
+  }
+
   /* ----------------------------------------------------- receiver channel */
 
   private attachReceiverChannel(channel: RTCDataChannel): void {
     this.channel = channel;
+    this.watchPath();
     const meta = this.meta ?? [];
     const buffers: Uint8Array[][] = meta.map(() => []);
     const received = meta.map(() => 0);

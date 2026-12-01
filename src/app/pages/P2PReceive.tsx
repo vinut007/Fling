@@ -38,6 +38,7 @@ export default function P2PReceive() {
   const [received, setReceived] = useState<Received[]>([]);
   const [error, setError] = useState("");
   const [accepted, setAccepted] = useState(false);
+  const [path, setPath] = useState<"direct" | "relay">("direct");
 
   const p2pRef = useRef<P2P | null>(null);
 
@@ -68,6 +69,7 @@ export default function P2PReceive() {
         setNote(n);
       },
       onProgress: (bytes, total) => setProgress({ bytes, total }),
+      onPath: (p) => setPath(p),
       onFile: (index, name, blob) => {
         const url = URL.createObjectURL(blob);
         setReceived((prev) => [...prev.filter((f) => f.name !== name), { name, size: blob.size, url }]);
@@ -199,7 +201,11 @@ export default function P2PReceive() {
                   <span className="mono muted">
                     {bytes(progress.bytes)} / {bytes(progress.total)}
                   </span>
-                  <span className="mono muted">peer-to-peer · zero storage</span>
+                  <span className="mono muted">
+                    {path === "relay"
+                      ? "relayed via TURN · zero storage"
+                      : "peer-to-peer · direct · zero storage"}
+                  </span>
                 </div>
               </div>
             )}

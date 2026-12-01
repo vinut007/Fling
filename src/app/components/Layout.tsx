@@ -11,7 +11,7 @@ const TICKER = [
   "P2P mode: no size limit",
   "Zero egress fees, forever",
   "Files auto-deleted on schedule",
-  "No ads Â· No AI training on your data",
+  "No ads · No AI training on your data",
 ];
 
 export default function Layout() {

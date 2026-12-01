@@ -11,7 +11,7 @@ interface Props {
 
 /** Shared chrome for the guide/legal/SEO pages. */
 export default function PageShell({ kicker, title, lead, children }: Props) {
-  usePageMeta(`${title} â€” Fling`, lead);
+  usePageMeta(`${title} — Fling`, lead);
 
   return (
     <>
@@ -39,7 +39,7 @@ export default function PageShell({ kicker, title, lead, children }: Props) {
               Start a transfer
             </Link>
             <Link to="/p2p/send" className="btn btn--ghost" style={{ marginLeft: "0.8rem", color: "var(--paper-hi)", borderColor: "var(--paper-hi)" }}>
-              Or go P2P â†’
+              Or go P2P →
             </Link>
           </div>
         </div>

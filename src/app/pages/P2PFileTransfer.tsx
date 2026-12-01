@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 const STEPS: { t: string; d: string }[] = [
   {
     t: "Open Quick Transfer on your side",
-    d: "The sender starts at /p2p/send and picks the files. Nothing is uploaded â€” Fling is just minting a room at this point.",
+    d: "The sender starts at /p2p/send and picks the files. Nothing is uploaded — Fling is just minting a room at this point.",
   },
   {
     t: "Read out the 6-digit room code",
@@ -12,7 +12,7 @@ const STEPS: { t: string; d: string }[] = [
   },
   {
     t: "They enter the code",
-    d: "The receiver opens /p2p/receive and types the same six digits. That's the whole handshake â€” no accounts, no invite emails.",
+    d: "The receiver opens /p2p/receive and types the same six digits. That's the whole handshake — no accounts, no invite emails.",
   },
   {
     t: "The browsers find each other",
@@ -20,7 +20,7 @@ const STEPS: { t: string; d: string }[] = [
   },
   {
     t: "Both sides stay open until it finishes",
-    d: "The sender watches progress; the receiver accepts and the download streams in. Keep both tabs alive â€” closing the sender's tab ends the transfer.",
+    d: "The sender watches progress; the receiver accepts and the download streams in. Keep both tabs alive — closing the sender's tab ends the transfer.",
   },
 ];
 
@@ -29,12 +29,12 @@ export default function P2PFileTransfer() {
     <PageShell
       kicker="Guide / 03"
       title="Peer-to-peer file transfer"
-      lead="Peer-to-peer file transfer explained plainly: WebRTC data channels, a 6-digit room code, no size limit and no server storage â€” plus the honest limits of going direct."
+      lead="Peer-to-peer file transfer explained plainly: WebRTC data channels, a 6-digit room code, no size limit and no server storage — plus the honest limits of going direct."
     >
       <div className="prose">
         <h2>What P2P actually means here</h2>
         <p>
-          Normally a file goes browser â†’ our storage â†’ other browser. Peer-to-peer
+          Normally a file goes browser → our storage → other browser. Peer-to-peer
           removes the middle shelf: your browser talks directly to theirs and the
           bytes stream across a WebRTC data channel, which is the same
           browser-to-browser pipe video calls use for their media. Our server
@@ -43,7 +43,7 @@ export default function P2PFileTransfer() {
         </p>
         <p>
           The practical payoff is size. Cloud transfers stop at 500 MB because
-          something has to store them; P2P has no such ceiling â€” if your machine
+          something has to store them; P2P has no such ceiling — if your machine
           can read the file and their connection can drink it, it can move. The
           trade-off is timing: there's no shelf to leave a parcel on, so both
           people have to be there.
@@ -69,8 +69,8 @@ export default function P2PFileTransfer() {
       <div className="prose" style={{ marginTop: "2.6rem" }}>
         <h2>What "signaling" is, and why no bytes touch the server</h2>
         <p>
-          Two browsers can't just find each other â€” they have to exchange
-          addresses and capabilities first, like two people agreeing on a cafÃ©.
+          Two browsers can't just find each other — they have to exchange
+          addresses and capabilities first, like two people agreeing on a café.
           That preliminary chat is <em>signaling</em>, and on Fling it's the only
           thing our server handles: a few hundred bytes of coordination to match
           the room code and introduce the peers. It's the difference between a
@@ -82,7 +82,7 @@ export default function P2PFileTransfer() {
           file flows across it. WebRTC also encrypts the peer connection in
           transit (DTLS-SRTP), so the stream is unreadable to anyone passively
           watching the network. And because nothing is stored, there's no
-          expiry clock either â€” but also nothing to resume from.
+          expiry clock either — but also nothing to resume from.
         </p>
 
         <div className="callout">
@@ -94,7 +94,7 @@ export default function P2PFileTransfer() {
         <h2>The honest limitations</h2>
         <p>
           <strong>Both must be online.</strong> If the receiver opens the room
-          tomorrow, they'll find nothing â€” the sender's browser is where the file
+          tomorrow, they'll find nothing — the sender's browser is where the file
           lives while it's being sent. Coordinate first, then dispatch.
         </p>
         <p>
@@ -134,17 +134,17 @@ export default function P2PFileTransfer() {
             <tr>
               <td>Storage</td>
               <td>Cloudflare R2, deleted on expiry</td>
-              <td>None â€” never stored</td>
+              <td>None — never stored</td>
             </tr>
             <tr>
               <td>Both online?</td>
-              <td>No â€” sender uploads once</td>
+              <td>No — sender uploads once</td>
               <td>Yes, simultaneously</td>
             </tr>
             <tr>
               <td>Works later?</td>
               <td>Link lives 7 days (15 signed in)</td>
-              <td>No â€” room exists only while open</td>
+              <td>No — room exists only while open</td>
             </tr>
             <tr>
               <td>Privacy</td>

@@ -54,7 +54,7 @@ export default function Dropzone({ onFiles, disabled, label = "Drop files here",
         }}
       />
       <div className="drop__glyph" aria-hidden="true">
-        â–¸
+        ▸
       </div>
       <div className="drop__label">{label}</div>
       <div className="drop__sub">or click to browse</div>

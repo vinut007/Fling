@@ -5,7 +5,7 @@ export default function About() {
   return (
     <PageShell
       kicker="About / the counter"
-      title="About Fling â€” a small free shipping counter"
+      title="About Fling — a small free shipping counter"
       lead="Fling exists because sending a file shouldn't require an account, an ad, or a subscription. Here's why it's free, how the numbers work, and who we built it for."
     >
       <div className="prose">
@@ -30,8 +30,8 @@ export default function About() {
           Free usually means someone else is the customer. Here's the actual
           arithmetic instead: Fling runs on Cloudflare's free tier, the site and
           the API both. Files live in Cloudflare R2, an object store whose free
-          tier includes 10 GB of storage and â€” this is the part that makes the
-          model work â€” <strong>zero egress fees</strong>. Downloading a file
+          tier includes 10 GB of storage and — this is the part that makes the
+          model work — <strong>zero egress fees</strong>. Downloading a file
           costs us nothing to serve, because Cloudflare doesn't charge for the
           bytes leaving. There's no per-gigabyte bill waiting at the end of the
           month.
@@ -39,12 +39,12 @@ export default function About() {
         <p>
           What's left is a fixed ceiling: 10 GB of storage and 100,000 requests a
           day, shared across everyone. We manage that with hard limits rather
-          than with prices â€” 500 MB per transfer, up to 20 files, 10 new transfers
+          than with prices — 500 MB per transfer, up to 20 files, 10 new transfers
           per hour per network, and links that delete at 7 days (15 if you're
           signed in). Expired files are cleaned up hourly, which is how a finite
           bucket keeps serving an unlimited number of people. When the free tier
           stops being enough, we'll say so plainly and put a price on the table
-          â€” we won't hollow out the free lane first.
+          — we won't hollow out the free lane first.
         </p>
 
         <div className="callout">
@@ -82,7 +82,7 @@ export default function About() {
           <div>
             <strong>Auto-expiry is a feature, not a limitation.</strong>
             <p style={{ margin: "0.35rem 0 0", color: "var(--ink-soft)", lineHeight: 1.6 }}>
-              Files disappear on schedule â€” 7 days anonymous, 15 signed-in. Nothing
+              Files disappear on schedule — 7 days anonymous, 15 signed-in. Nothing
               lingers in a bucket waiting to be breached.
             </p>
           </div>
@@ -118,10 +118,10 @@ export default function About() {
         <p>
           A very small team with a day job and a stubborn conviction that this
           corner of the internet could be less annoying. Contact is{" "}
-          <strong>hello@fling.example.com</strong> â€” bug reports, feature
+          <strong>hello@fling.example.com</strong> — bug reports, feature
           requests and rude notes all reach the same inbox. Start at the{" "}
           <Link to="/">counter</Link>, read the <Link to="/faq">FAQ</Link>, or
-          skim the <Link to="/privacy">privacy policy</Link> (it's short â€” we
+          skim the <Link to="/privacy">privacy policy</Link> (it's short — we
           didn't pad it).
         </p>
       </div>
